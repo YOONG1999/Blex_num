@@ -6,6 +6,7 @@ const searchButton = document.querySelector("#search");
 const modal = document.querySelector("#confirm");
 const confirmNumber = document.querySelector("#confirm-number");
 let pendingNumber = null;
+let messageTimer = null;
 
 async function api(path, options = {}) {
     const response = await fetch(path, {
@@ -118,12 +119,25 @@ async function loadMessages(numberId, container) {
                 <p>${escapeHtml(item.body)}</p>
                 <button class="mini copy-code">COPIAR MENSAJE</button>
             </article>
-        `).join("") : `<div class="empty">Todavía no llegaron mensajes.</div>`;
+        `).join("") : `<div class="empty">Esperando SMS...</div>`;
         container.querySelectorAll(".message").forEach((node, index) => {
             node.querySelector(".copy-code").addEventListener("click", event => copyText(items[index].body, event.currentTarget));
         });
     } catch (error) {
         container.textContent = error.message;
+    }
+}
+
+async function releaseNumber(numberId, button) {
+    if (!window.confirm("¿Liberar este número? Telnyx dejará de mantenerlo en tu cuenta.")) return;
+    button.disabled = true;
+    try {
+        await api(`/api/numbers/${numberId}`, {method: "DELETE"});
+        setNotice("Número liberado. La facturación futura de ese número debería detenerse según el estado de Telnyx.");
+        await loadMine();
+    } catch (error) {
+        setNotice(error.message, true);
+        button.disabled = false;
     }
 }
 
@@ -133,20 +147,29 @@ async function loadMine() {
         if (!items.length) {
             mine.className = "empty";
             mine.textContent = "Todavía no reservaste ningún número.";
+            if (messageTimer) clearInterval(messageTimer);
             return;
         }
         mine.className = "";
         mine.innerHTML = items.map(item => `
             <div class="number-row">
                 <div><strong>${escapeHtml(item.phone_number)}</strong><small>${escapeHtml(item.country)} · RESERVADO EN ESTA SESIÓN</small></div>
-                <div class="number-actions"><button class="mini copy-number">COPIAR</button><button class="mini show-messages">VER SMS</button></div>
+                <div class="number-actions"><button class="mini copy-number">COPIAR</button><button class="mini show-messages">VER SMS</button><button class="mini release-number">LIBERAR</button></div>
             </div>
-            <div class="message-list" id="messages-${item.id}"></div>
+            <div class="message-list" id="messages-${item.id}"><div class="empty">Esperando SMS...</div></div>
         `).join("");
         mine.querySelectorAll(".number-row").forEach((row, index) => {
             row.querySelector(".copy-number").addEventListener("click", event => copyText(items[index].phone_number, event.currentTarget));
             row.querySelector(".show-messages").addEventListener("click", () => loadMessages(items[index].id, mine.querySelector(`#messages-${items[index].id}`)));
+            row.querySelector(".release-number").addEventListener("click", event => releaseNumber(items[index].id, event.currentTarget));
         });
+        if (messageTimer) clearInterval(messageTimer);
+        messageTimer = setInterval(() => {
+            items.forEach(item => {
+                const target = mine.querySelector(`#messages-${item.id}`);
+                if (target) loadMessages(item.id, target);
+            });
+        }, 5000);
     } catch (error) {
         mine.className = "empty";
         mine.textContent = error.message;
