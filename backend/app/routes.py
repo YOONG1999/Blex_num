@@ -5,11 +5,11 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from ..config import settings
-from ..database import get_db
-from ..models import VirtualNumber, IncomingMessage
-from ..security import get_or_create_session
-from ..providers.telnyx import TelnyxProvider, ProviderError
+from .config import settings
+from .database import get_db
+from .models import VirtualNumber, IncomingMessage
+from .security import get_or_create_session
+from .providers.telnyx import TelnyxProvider, ProviderError
 
 router = APIRouter(prefix="/api")
 
