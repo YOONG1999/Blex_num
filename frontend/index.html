@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d14">
+<title>Generador de números virtuales</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<main class="shell">
+<header class="topbar">
+<div class="brand"><span class="brand-mark">◈</span><div><strong>NUMERAL</strong><small>VIRTUAL NUMBER SERVICE</small></div></div>
+<div class="status"><i></i> SISTEMA EN LÍNEA</div>
+</header>
+<section class="intro">
+<p class="eyebrow">MENSAJERÍA VIRTUAL</p>
+<h1>Tu número.<br><span>Tu bandeja.</span></h1>
+<p class="sub">Elegí un país, reservá un número y recibí tus mensajes en un solo lugar.</p>
+</section>
+<section class="panel">
+<div class="section-head"><div><span class="step">01</span><h2>Elegir país</h2></div></div>
+<label for="country">PAÍS O CÓDIGO</label>
+<div class="select-wrap"><select id="country"></select><span>⌄</span></div>
+<button id="search" class="primary">BUSCAR NÚMEROS <span>→</span></button>
+<p id="notice" class="notice">Los números y sus tarifas dependen de la disponibilidad del proveedor.</p>
+</section>
+<section class="panel results-panel">
+<div class="section-head"><div><span class="step">02</span><h2>Números disponibles</h2></div><span id="count" class="count">0 DISPONIBLES</span></div>
+<div id="available" class="empty">Seleccioná un país y buscá números.</div>
+</section>
+<section class="panel">
+<div class="section-head"><div><span class="step">03</span><h2>Mis números</h2></div><button id="refresh" class="text-button">ACTUALIZAR ↻</button></div>
+<div id="mine" class="empty">Todavía no reservaste ningún número.</div>
+</section>
+<footer>NUMERAL <span>·</span> Los números se asignan a una sesión privada temporal.</footer>
+</main>
+<div id="confirm" class="modal hidden">
+<div class="modal-card">
+<button id="close-modal" class="close">×</button>
+<p class="eyebrow">CONFIRMAR RESERVA</p>
+<h2>¿Reservar este número?</h2>
+<p id="confirm-number"></p>
+<p class="notice">La reserva puede generar cargos del proveedor telefónico. La compra se realizará únicamente cuando confirmes.</p>
+<div class="modal-actions"><button id="cancel" class="secondary">CANCELAR</button><button id="confirm-buy" class="primary">CONFIRMAR Y RESERVAR</button></div>
+</div>
+</div>
+<script src="/assets/app.js"></script>
+</body>
+</html>
