@@ -23,21 +23,44 @@ class TelnyxProvider:
             "filter[features]": "sms"
         }
         async with httpx.AsyncClient(timeout=20) as client:
-            response = await client.get(f"{BASE_URL}/available_phone_numbers", headers=self.headers, params=params)
+            response = await client.get(
+                f"{BASE_URL}/available_phone_numbers",
+                headers=self.headers,
+                params=params
+            )
         if response.is_error:
             raise ProviderError("No se pudieron consultar números disponibles.")
         return response.json().get("data", [])
 
     async def purchase_number(self, phone_number: str):
-        payload = {"phone_number": phone_number}
-        if settings.telnyx_connection_id:
-            payload["connection_id"] = settings.telnyx_connection_id
-        async with httpx.AsyncClient(timeout=25) as client:
-            response = await client.post(f"{BASE_URL}/number_orders", headers=self.headers, json={"phone_numbers": [payload]})
-        if response.is_error:
-            raise ProviderError("El proveedor no pudo reservar ese número.")
-        data = response.json().get("data", {})
-        records = data.get("phone_numbers", [])
-        if not records:
-            raise ProviderError("El proveedor no confirmó la reserva.")
-        return records[0]
+        if not settings.telnyx_messaging_profile_id:
+            raise ProviderError("Falta configurar TELNYX_MESSAGING_PROFILE_ID.")
+        payload = {"phone_numbers": [{"phone_number": phone_number}]}
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.post(
+                f"{BASE_URL}/number_orders",
+                headers=self.headers,
+                json=payload
+            )
+            if response.is_error:
+                raise ProviderError("Telnyx no pudo completar la compra del número.")
+            data = response.json().get("data", {})
+            records = data.get("phone_numbers", [])
+            if not records:
+                raise ProviderError("Telnyx no confirmó el número comprado.")
+            record = records[0]
+            provider_id = record.get("id") or record.get("phone_number_id")
+            if not provider_id:
+                raise ProviderError("Telnyx no devolvió el identificador del número.")
+            configured = await client.patch(
+                f"{BASE_URL}/phone_numbers/{provider_id}",
+                headers=self.headers,
+                json={"messaging_profile_id": settings.telnyx_messaging_profile_id}
+            )
+            if configured.is_error:
+                await client.delete(
+                    f"{BASE_URL}/phone_numbers/{provider_id}",
+                    headers=self.headers
+                )
+                raise ProviderError("Telnyx compró el número, pero no pudo asignarlo al perfil SMS. Se solicitó liberar la compra.")
+            return record
