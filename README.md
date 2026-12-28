@@ -6,6 +6,7 @@ Aplicación web sin registro ni cuentas. Cada visitante recibe una sesión anón
 
 - Python 3.11 o superior
 - Cuenta de Telnyx con API habilitada
+- Perfil de mensajería SMS en Telnyx
 - PostgreSQL para producción
 
 ## Configuración local
@@ -26,15 +27,22 @@ En Windows PowerShell, activá el entorno con `.venv\Scripts\Activate.ps1`.
 
 - DATABASE_URL
 - TELNYX_API_KEY
-- TELNYX_CONNECTION_ID
+- TELNYX_MESSAGING_PROFILE_ID
 - TELNYX_PUBLIC_KEY
 - SESSION_DAYS
 - SECURE_COOKIES
+- MAX_ACTIVE_NUMBERS_PER_SESSION
+- MAX_DAILY_NUMBER_PURCHASES
+- MAX_TOTAL_ACTIVE_NUMBERS
 - FRONTEND_DIR
 
 ## Telnyx
 
-Configurá recepción de SMS y un webhook HTTPS en `/api/webhooks/telnyx`. La aplicación valida la firma Ed25519 del proveedor. La compra de un número ocurre únicamente al confirmar la reserva desde la interfaz y puede generar cargos.
+Creá un Messaging Profile, asigná los números comprados a ese perfil y configurá su webhook entrante con la URL pública `/api/webhooks/telnyx`. Copiá el identificador del perfil y la clave pública de Telnyx en las variables correspondientes.
+
+La aplicación busca números compatibles con SMS, compra únicamente después de la confirmación del visitante y asigna el número al perfil SMS. La recepción de mensajes valida la firma Ed25519 del proveedor y evita guardar eventos duplicados.
+
+La compra y el mantenimiento de números pueden generar cargos recurrentes. Los límites actuales son defensas iniciales, no sustituyen protección antiabuso, facturación ni liberación automática de números.
 
 La disponibilidad no garantiza que todos los servicios externos acepten números virtuales.
 
