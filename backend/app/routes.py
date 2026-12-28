@@ -37,7 +37,26 @@ def countries():
         {"code": "NL", "name": "Países Bajos", "dial_code": "+31"},
         {"code": "IE", "name": "Irlanda", "dial_code": "+353"},
         {"code": "PL", "name": "Polonia", "dial_code": "+48"},
-        {"code": "AU", "name": "Australia", "dial_code": "+61"}
+        {"code": "AU", "name": "Australia", "dial_code": "+61"},
+        {"code": "BD", "name": "Bangladés", "dial_code": "+880"},
+        {"code": "KH", "name": "Camboya", "dial_code": "+855"},
+        {"code": "CN", "name": "China", "dial_code": "+86"},
+        {"code": "HK", "name": "Hong Kong", "dial_code": "+852"},
+        {"code": "IN", "name": "India", "dial_code": "+91"},
+        {"code": "ID", "name": "Indonesia", "dial_code": "+62"},
+        {"code": "JP", "name": "Japón", "dial_code": "+81"},
+        {"code": "LA", "name": "Laos", "dial_code": "+856"},
+        {"code": "MO", "name": "Macao", "dial_code": "+853"},
+        {"code": "MY", "name": "Malasia", "dial_code": "+60"},
+        {"code": "NP", "name": "Nepal", "dial_code": "+977"},
+        {"code": "PK", "name": "Pakistán", "dial_code": "+92"},
+        {"code": "PH", "name": "Filipinas", "dial_code": "+63"},
+        {"code": "SG", "name": "Singapur", "dial_code": "+65"},
+        {"code": "KR", "name": "Corea del Sur", "dial_code": "+82"},
+        {"code": "LK", "name": "Sri Lanka", "dial_code": "+94"},
+        {"code": "TW", "name": "Taiwán", "dial_code": "+886"},
+        {"code": "TH", "name": "Tailandia", "dial_code": "+66"},
+        {"code": "VN", "name": "Vietnam", "dial_code": "+84"}
     ]
 
 @router.get("/numbers/available")
@@ -49,8 +68,15 @@ async def available_numbers(country: str, request: Request, response: Response, 
         items = await TelnyxProvider().available_numbers(country)
         return [{
             "phone_number": item.get("phone_number"),
-            "price": item.get("cost", {}).get("amount"),
-            "currency": item.get("cost", {}).get("currency", "USD"),
+            "price": (
+                item.get("cost", {}).get("amount")
+                or item.get("cost_information", {}).get("monthly_cost")
+                or item.get("cost_information", {}).get("upfront_cost")
+            ),
+            "currency": (
+                item.get("cost", {}).get("currency")
+                or item.get("cost_information", {}).get("currency", "USD")
+            ),
             "number_type": item.get("phone_number_type", "local")
         } for item in items if item.get("phone_number")]
     except ProviderError as exc:
