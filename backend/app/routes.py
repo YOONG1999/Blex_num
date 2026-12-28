@@ -106,6 +106,24 @@ def my_numbers(request: Request, response: Response, db: Session = Depends(get_d
     ).order_by(VirtualNumber.created_at.desc()).all()
     return [{"id": item.id, "phone_number": item.phone_number, "country": item.country_code} for item in items]
 
+@router.delete("/numbers/{number_id}")
+async def release_number(number_id: int, request: Request, response: Response, db: Session = Depends(get_db)):
+    current = get_or_create_session(request, response, db)
+    number = db.query(VirtualNumber).filter(
+        VirtualNumber.id == number_id,
+        VirtualNumber.session_id == current.id,
+        VirtualNumber.status == "active"
+    ).first()
+    if not number:
+        raise HTTPException(404, "Número no encontrado en esta sesión.")
+    try:
+        await TelnyxProvider().release_number(number.provider_id)
+    except ProviderError as exc:
+        raise HTTPException(502, str(exc))
+    number.status = "released"
+    db.commit()
+    return {"released": True, "phone_number": number.phone_number}
+
 @router.get("/numbers/{number_id}/messages")
 def messages(number_id: int, request: Request, response: Response, db: Session = Depends(get_db)):
     current = get_or_create_session(request, response, db)
