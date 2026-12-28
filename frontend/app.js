@@ -153,7 +153,7 @@ async function loadMine() {
         mine.className = "";
         mine.innerHTML = items.map(item => `
             <div class="number-row">
-                <div><strong>${escapeHtml(item.phone_number)}</strong><small>${escapeHtml(item.country)} · RESERVADO EN ESTA SESIÓN</small></div>
+                <div><strong>${escapeHtml(item.phone_number)}</strong><small>${escapeHtml(item.country)} · HASTA ${new Date(item.expires_at).toLocaleString()}</small></div>
                 <div class="number-actions"><button class="mini copy-number">COPIAR</button><button class="mini show-messages">VER SMS</button><button class="mini release-number">LIBERAR</button></div>
             </div>
             <div class="message-list" id="messages-${item.id}"><div class="empty">Esperando SMS...</div></div>
