@@ -90,12 +90,18 @@ async def reserve_number(payload: dict, request: Request, response: Response, db
         session_id=current.id,
         phone_number=phone_number,
         country_code=country,
-        provider_id=provider_id
+        provider_id=provider_id,
+        expires_at=current.expires_at
     )
     db.add(item)
     db.commit()
     db.refresh(item)
-    return {"id": item.id, "phone_number": item.phone_number, "status": item.status}
+    return {
+        "id": item.id,
+        "phone_number": item.phone_number,
+        "status": item.status,
+        "expires_at": item.expires_at.isoformat()
+    }
 
 @router.get("/numbers/mine")
 def my_numbers(request: Request, response: Response, db: Session = Depends(get_db)):
@@ -104,7 +110,12 @@ def my_numbers(request: Request, response: Response, db: Session = Depends(get_d
         VirtualNumber.session_id == current.id,
         VirtualNumber.status == "active"
     ).order_by(VirtualNumber.created_at.desc()).all()
-    return [{"id": item.id, "phone_number": item.phone_number, "country": item.country_code} for item in items]
+    return [{
+        "id": item.id,
+        "phone_number": item.phone_number,
+        "country": item.country_code,
+        "expires_at": item.expires_at.isoformat()
+    } for item in items]
 
 @router.delete("/numbers/{number_id}")
 async def release_number(number_id: int, request: Request, response: Response, db: Session = Depends(get_db)):
