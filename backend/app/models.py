@@ -22,6 +22,7 @@ class VirtualNumber(Base):
     country_code = Column(String(8), nullable=False)
     provider_id = Column(String(128), nullable=False)
     status = Column(String(24), default="active", nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
     session = relationship("VisitorSession", back_populates="numbers")
     messages = relationship("IncomingMessage", back_populates="number")
