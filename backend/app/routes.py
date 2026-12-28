@@ -1,6 +1,7 @@
 import base64
 import json
 import time
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -20,13 +21,22 @@ def session_info(request: Request, response: Response, db: Session = Depends(get
 @router.get("/countries")
 def countries():
     return [
+        {"code": "AR", "name": "Argentina", "dial_code": "+54"},
         {"code": "US", "name": "Estados Unidos", "dial_code": "+1"},
         {"code": "CA", "name": "Canadá", "dial_code": "+1"},
+        {"code": "MX", "name": "México", "dial_code": "+52"},
+        {"code": "BR", "name": "Brasil", "dial_code": "+55"},
+        {"code": "CL", "name": "Chile", "dial_code": "+56"},
+        {"code": "CO", "name": "Colombia", "dial_code": "+57"},
         {"code": "GB", "name": "Reino Unido", "dial_code": "+44"},
         {"code": "DE", "name": "Alemania", "dial_code": "+49"},
         {"code": "FR", "name": "Francia", "dial_code": "+33"},
         {"code": "ES", "name": "España", "dial_code": "+34"},
+        {"code": "IT", "name": "Italia", "dial_code": "+39"},
+        {"code": "PT", "name": "Portugal", "dial_code": "+351"},
         {"code": "NL", "name": "Países Bajos", "dial_code": "+31"},
+        {"code": "IE", "name": "Irlanda", "dial_code": "+353"},
+        {"code": "PL", "name": "Polonia", "dial_code": "+48"},
         {"code": "AU", "name": "Australia", "dial_code": "+61"}
     ]
 
@@ -39,9 +49,9 @@ async def available_numbers(country: str, request: Request, response: Response, 
         items = await TelnyxProvider().available_numbers(country)
         return [{
             "phone_number": item.get("phone_number"),
-            "monthly_cost": item.get("cost_information", {}).get("monthly_cost"),
-            "setup_cost": item.get("cost_information", {}).get("upfront_cost"),
-            "currency": item.get("cost_information", {}).get("currency", "USD")
+            "price": item.get("cost", {}).get("amount"),
+            "currency": item.get("cost", {}).get("currency", "USD"),
+            "number_type": item.get("phone_number_type", "local")
         } for item in items if item.get("phone_number")]
     except ProviderError as exc:
         raise HTTPException(503, str(exc))
@@ -51,8 +61,21 @@ async def reserve_number(payload: dict, request: Request, response: Response, db
     current = get_or_create_session(request, response, db)
     phone_number = str(payload.get("phone_number", "")).strip()
     country = str(payload.get("country", "")).upper()
-    if not phone_number.startswith("+") or len(phone_number) < 8 or len(country) != 2:
+    if not phone_number.startswith("+") or len(phone_number) < 8 or len(country) != 2 or not country.isalpha():
         raise HTTPException(400, "Número o país inválido.")
+    active_for_session = db.query(VirtualNumber).filter(
+        VirtualNumber.session_id == current.id,
+        VirtualNumber.status == "active"
+    ).count()
+    if active_for_session >= settings.max_active_numbers_per_session:
+        raise HTTPException(429, "Tu sesión ya alcanzó el límite de números activos.")
+    active_total = db.query(VirtualNumber).filter(VirtualNumber.status == "active").count()
+    if active_total >= settings.max_total_active_numbers:
+        raise HTTPException(503, "Por el momento no hay cupos de números disponibles.")
+    since = datetime.now(timezone.utc) - timedelta(days=1)
+    daily_total = db.query(VirtualNumber).filter(VirtualNumber.created_at >= since).count()
+    if daily_total >= settings.max_daily_number_purchases:
+        raise HTTPException(503, "Se alcanzó el límite diario de nuevas reservas.")
     existing = db.query(VirtualNumber).filter(VirtualNumber.phone_number == phone_number).first()
     if existing:
         raise HTTPException(409, "Ese número ya está reservado.")
@@ -62,7 +85,7 @@ async def reserve_number(payload: dict, request: Request, response: Response, db
         raise HTTPException(502, str(exc))
     provider_id = purchased.get("id") or purchased.get("phone_number_id")
     if not provider_id:
-        raise HTTPException(502, "El proveedor no devolvió el identificador del número.")
+        raise HTTPException(502, "Telnyx no devolvió el identificador del número.")
     item = VirtualNumber(
         session_id=current.id,
         phone_number=phone_number,
@@ -113,22 +136,24 @@ async def telnyx_webhook(request: Request, db: Session = Depends(get_db)):
     try:
         if abs(time.time() - int(timestamp)) > 300:
             raise ValueError("Timestamp vencido")
-        public_key = Ed25519PublicKey.from_public_bytes(base64.b64decode(settings.telnyx_public_key))
-        public_key.verify(base64.b64decode(signature), timestamp.encode() + b"|" + body)
+        public_key = Ed25519PublicKey.from_public_bytes(base64.b64decode(settings.telnyx_public_key, validate=True))
+        public_key.verify(
+            base64.b64decode(signature, validate=True),
+            timestamp.encode() + b"|" + body
+        )
     except Exception:
         raise HTTPException(401, "Firma del proveedor inválida.")
     try:
         event = json.loads(body)
         data = event.get("data", {})
         payload = data.get("payload", {})
-        event_type = data.get("event_type", "")
-        if event_type not in ("message.received", "messaging.message.received"):
+        if data.get("event_type") != "message.received":
             return {"received": True}
         destination = payload.get("to", [])
         destination_number = destination[0].get("phone_number") if isinstance(destination, list) and destination else payload.get("to")
         source = payload.get("from", {})
         sender = source.get("phone_number", "") if isinstance(source, dict) else str(source)
-        message_id = data.get("id") or payload.get("id")
+        message_id = data.get("id")
         text_body = payload.get("text", "")
         number = db.query(VirtualNumber).filter(
             VirtualNumber.phone_number == destination_number,
