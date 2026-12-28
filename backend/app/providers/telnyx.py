@@ -1,7 +1,9 @@
+import asyncio
 import httpx
 from ..config import settings
 
 BASE_URL = "https://api.telnyx.com/v2"
+NUMBER_TYPES = ("local", "mobile", "national", "toll_free", "shared_cost")
 
 class ProviderError(Exception):
     pass
@@ -16,21 +18,37 @@ class TelnyxProvider:
         }
 
     async def available_numbers(self, country_code: str, limit: int = 20):
-        params = {
-            "filter[country_code]": country_code.upper(),
-            "filter[phone_number_type]": "local",
-            "filter[limit]": min(max(limit, 1), 50),
-            "filter[features]": "sms"
-        }
+        results = {}
+        failures = []
         async with httpx.AsyncClient(timeout=20) as client:
-            response = await client.get(
-                f"{BASE_URL}/available_phone_numbers",
-                headers=self.headers,
-                params=params
-            )
-        if response.is_error:
-            raise ProviderError("No se pudieron consultar números disponibles.")
-        return response.json().get("data", [])
+            async def search_type(number_type):
+                params = {
+                    "filter[country_code]": country_code.upper(),
+                    "filter[phone_number_type]": number_type,
+                    "filter[limit]": min(max(limit, 1), 50),
+                    "filter[features]": "sms"
+                }
+                response = await client.get(
+                    f"{BASE_URL}/available_phone_numbers",
+                    headers=self.headers,
+                    params=params
+                )
+                if response.is_error:
+                    failures.append(response.status_code)
+                    return
+                for item in response.json().get("data", []):
+                    phone_number = item.get("phone_number")
+                    if phone_number:
+                        results[phone_number] = item
+
+            await asyncio.gather(*(search_type(number_type) for number_type in NUMBER_TYPES))
+
+        if not results and failures and len(failures) == len(NUMBER_TYPES):
+            if any(status in (401, 403) for status in failures):
+                raise ProviderError("Telnyx rechazó las credenciales o los permisos de búsqueda.")
+            raise ProviderError("Telnyx no pudo consultar el inventario para este país.")
+
+        return list(results.values())[:limit]
 
     async def purchase_number(self, phone_number: str):
         if not settings.telnyx_messaging_profile_id:
