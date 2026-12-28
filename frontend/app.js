@@ -50,13 +50,13 @@ async function searchNumbers() {
         }
         available.className = "";
         available.innerHTML = items.map(item => {
-            const cost = item.monthly_cost ? `${escapeHtml(item.monthly_cost)} ${escapeHtml(item.currency || "USD")} / mes` : "Tarifa a confirmar";
-            return `<div class="number-row"><div><strong>${escapeHtml(item.phone_number)}</strong><small>${cost}</small></div><button class="mini reserve" data-number="${escapeHtml(item.phone_number)}">RESERVAR</button></div>`;
+            const cost = item.price ? `${escapeHtml(item.price)} ${escapeHtml(item.currency || "USD")}` : "Precio no informado";
+            return `<div class="number-row"><div><strong>${escapeHtml(item.phone_number)}</strong><small>${cost} · ${escapeHtml(item.number_type || "local")}</small></div><button class="mini reserve" data-number="${escapeHtml(item.phone_number)}">RESERVAR</button></div>`;
         }).join("");
         available.querySelectorAll(".reserve").forEach(button => {
             button.addEventListener("click", () => openConfirmation(button.dataset.number));
         });
-        setNotice("La reserva puede generar cargos del proveedor. Confirmá antes de comprar.");
+        setNotice("El precio mostrado es el informado por Telnyx. La compra puede generar cargos.");
     } catch (error) {
         available.className = "empty";
         available.textContent = error.message;
