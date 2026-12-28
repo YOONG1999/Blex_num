@@ -64,3 +64,13 @@ class TelnyxProvider:
                 )
                 raise ProviderError("Telnyx compró el número, pero no pudo asignarlo al perfil SMS. Se solicitó liberar la compra.")
             return record
+
+    async def release_number(self, provider_id: str):
+        async with httpx.AsyncClient(timeout=25) as client:
+            response = await client.delete(
+                f"{BASE_URL}/phone_numbers/{provider_id}",
+                headers=self.headers
+            )
+        if response.is_error:
+            raise ProviderError("Telnyx no pudo liberar el número.")
+        return True
