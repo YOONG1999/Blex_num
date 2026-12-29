@@ -17,36 +17,68 @@ class TelnyxProvider:
             "Content-Type": "application/json"
         }
 
+    @staticmethod
+    def _error_detail(response):
+        try:
+            payload = response.json()
+        except ValueError:
+            return response.text[:300].strip() or "Sin detalle adicional."
+        errors = payload.get("errors", []) if isinstance(payload, dict) else []
+        details = []
+        for error in errors[:3]:
+            if not isinstance(error, dict):
+                continue
+            code = error.get("code")
+            title = error.get("title")
+            detail = error.get("detail")
+            parts = [str(value) for value in (code, title, detail) if value]
+            if parts:
+                details.append(": ".join(parts))
+        return " | ".join(details)[:500] or "Telnyx no devolvió detalles."
+
     async def available_numbers(self, country_code: str, limit: int = 20):
         results = {}
         failures = []
         async with httpx.AsyncClient(timeout=20) as client:
-            async def search_type(number_type):
+            for number_type in NUMBER_TYPES:
                 params = {
                     "filter[country_code]": country_code.upper(),
                     "filter[phone_number_type]": number_type,
-                    "filter[limit]": min(max(limit, 1), 50),
-                    "filter[features]": "sms"
+                    "filter[limit]": min(max(limit, 1), 50)
                 }
-                response = await client.get(
-                    f"{BASE_URL}/available_phone_numbers",
-                    headers=self.headers,
-                    params=params
-                )
+                try:
+                    response = await client.get(
+                        f"{BASE_URL}/available_phone_numbers",
+                        headers=self.headers,
+                        params=params
+                    )
+                except httpx.RequestError as exc:
+                    failures.append(f"{number_type}: conexión ({type(exc).__name__})")
+                    continue
+
                 if response.is_error:
-                    failures.append(response.status_code)
-                    return
-                for item in response.json().get("data", []):
+                    detail = self._error_detail(response)
+                    failures.append(f"{number_type}: HTTP {response.status_code} - {detail}")
+                    continue
+
+                try:
+                    data = response.json().get("data", [])
+                except ValueError:
+                    failures.append(f"{number_type}: respuesta JSON inválida.")
+                    continue
+
+                for item in data:
                     phone_number = item.get("phone_number")
                     if phone_number:
                         results[phone_number] = item
 
-            await asyncio.gather(*(search_type(number_type) for number_type in NUMBER_TYPES))
+                if results:
+                    break
 
-        if not results and failures and len(failures) == len(NUMBER_TYPES):
-            if any(status in (401, 403) for status in failures):
-                raise ProviderError("Telnyx rechazó las credenciales o los permisos de búsqueda.")
-            raise ProviderError("Telnyx no pudo consultar el inventario para este país.")
+        if not results and failures:
+            if any("HTTP 401" in failure or "HTTP 403" in failure for failure in failures):
+                raise ProviderError("Telnyx rechazó la API Key o sus permisos. " + " || ".join(failures[:3]))
+            raise ProviderError("No se pudo consultar inventario en Telnyx. " + " || ".join(failures[:3]))
 
         return list(results.values())[:limit]
 
@@ -61,7 +93,7 @@ class TelnyxProvider:
                 json=payload
             )
             if response.is_error:
-                raise ProviderError("Telnyx no pudo completar la compra del número.")
+                raise ProviderError("Telnyx no pudo completar la compra del número. " + self._error_detail(response))
             data = response.json().get("data", {})
             records = data.get("phone_numbers", [])
             if not records:
@@ -80,7 +112,7 @@ class TelnyxProvider:
                     f"{BASE_URL}/phone_numbers/{provider_id}",
                     headers=self.headers
                 )
-                raise ProviderError("Telnyx compró el número, pero no pudo asignarlo al perfil SMS. Se solicitó liberar la compra.")
+                raise ProviderError("Telnyx compró el número, pero no pudo asignarlo al perfil SMS. Se solicitó liberar la compra. " + self._error_detail(configured))
             return record
 
     async def release_number(self, provider_id: str):
@@ -90,5 +122,5 @@ class TelnyxProvider:
                 headers=self.headers
             )
         if response.is_error:
-            raise ProviderError("Telnyx no pudo liberar el número.")
+            raise ProviderError("Telnyx no pudo liberar el número. " + self._error_detail(response))
         return True
