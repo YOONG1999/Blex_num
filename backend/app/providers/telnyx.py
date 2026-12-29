@@ -1,4 +1,3 @@
-import asyncio
 import httpx
 from ..config import settings
 
@@ -28,19 +27,51 @@ class TelnyxProvider:
         for error in errors[:3]:
             if not isinstance(error, dict):
                 continue
-            code = error.get("code")
-            title = error.get("title")
-            detail = error.get("detail")
-            parts = [str(value) for value in (code, title, detail) if value]
+            parts = [str(value) for value in (error.get("code"), error.get("title"), error.get("detail")) if value]
             if parts:
                 details.append(": ".join(parts))
         return " | ".join(details)[:500] or "Telnyx no devolvió detalles."
+
+    async def _country_sms_types(self, client, country_code):
+        response = await client.get(
+            f"{BASE_URL}/country_coverage/countries/{country_code.upper()}",
+            headers=self.headers
+        )
+        if response.is_error:
+            raise ProviderError(
+                f"No se pudo consultar la cobertura de {country_code.upper()} en Telnyx. "
+                f"HTTP {response.status_code} - {self._error_detail(response)}"
+            )
+        try:
+            coverage = response.json().get("data", {})
+        except ValueError:
+            raise ProviderError("Telnyx devolvió una respuesta de cobertura inválida.")
+
+        if not coverage.get("numbers"):
+            return []
+
+        supported = set(coverage.get("phone_number_type") or [])
+        available = []
+        for number_type in NUMBER_TYPES:
+            if number_type not in supported:
+                continue
+            type_data = coverage.get(number_type) or {}
+            features = type_data.get("features") or coverage.get("features") or []
+            if "sms" in features:
+                available.append(number_type)
+        return available
 
     async def available_numbers(self, country_code: str, limit: int = 20):
         results = {}
         failures = []
         async with httpx.AsyncClient(timeout=20) as client:
-            for number_type in NUMBER_TYPES:
+            number_types = await self._country_sms_types(client, country_code)
+            if not number_types:
+                raise ProviderError(
+                    f"Telnyx no ofrece actualmente tipos de números con SMS para {country_code.upper()}."
+                )
+
+            for number_type in number_types:
                 params = {
                     "filter[country_code]": country_code.upper(),
                     "filter[phone_number_type]": number_type,
@@ -57,8 +88,9 @@ class TelnyxProvider:
                     continue
 
                 if response.is_error:
-                    detail = self._error_detail(response)
-                    failures.append(f"{number_type}: HTTP {response.status_code} - {detail}")
+                    failures.append(
+                        f"{number_type}: HTTP {response.status_code} - {self._error_detail(response)}"
+                    )
                     continue
 
                 try:
@@ -78,7 +110,7 @@ class TelnyxProvider:
         if not results and failures:
             if any("HTTP 401" in failure or "HTTP 403" in failure for failure in failures):
                 raise ProviderError("Telnyx rechazó la API Key o sus permisos. " + " || ".join(failures[:3]))
-            raise ProviderError("No se pudo consultar inventario en Telnyx. " + " || ".join(failures[:3]))
+            raise ProviderError("No hay inventario SMS disponible en Telnyx para este país. " + " || ".join(failures[:3]))
 
         return list(results.values())[:limit]
 
